@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>2048 小游戏</title>
+<style>
+  body { font-family: sans-serif; background: #faf8ef; text-align: center; margin: 0; padding: 20px; }
+  h1 { color: #776e65; margin: 10px 0 4px; }
+  #score { color: #776e65; font-size: 20px; margin-bottom: 14px; }
+  #board { display: grid; grid-template-columns: repeat(4, 90px); gap: 10px;
+           justify-content: center; background: #bbada0; padding: 10px;
+           border-radius: 8px; width: fit-content; margin: 0 auto; }
+  .cell { width: 90px; height: 90px; border-radius: 6px; background: #cdc1b4;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 36px; font-weight: bold; color: #776e65; }
+  .v2{background:#eee4da}.v4{background:#ede0c8}.v8{background:#f2b179;color:#fff}
+  .v16{background:#f59563;color:#fff}.v32{background:#f67c5f;color:#fff}
+  .v64{background:#f65e3b;color:#fff}.v128{background:#edcf72;color:#fff;font-size:30px}
+  .v256{background:#edcc61;color:#fff;font-size:30px}.v512{background:#edc850;color:#fff;font-size:30px}
+  .v1024{background:#edc53f;color:#fff;font-size:26px}.v2048{background:#edc22e;color:#fff;font-size:26px}
+  button { margin-top: 16px; padding: 10px 24px; font-size: 16px; border: none;
+           border-radius: 6px; background: #8f7a66; color: #fff; cursor: pointer; }
+  #tip { color: #a39a8d; margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>2048</h1>
+<div id="score">分数：0</div>
+<div id="board"></div>
+<button onclick="init()">重新开始</button>
+<div id="tip">用键盘方向键移动，相同数字合并，凑出 2048 获胜</div>
+<script>
+let grid, score;
+const board = document.getElementById('board');
+const scoreEl = document.getElementById('score');
+
+function init() {
+  grid = Array.from({length: 4}, () => Array(4).fill(0));
+  score = 0;
+  addRandom(); addRandom();
+  render();
+}
+function addRandom() {
+  const empty = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    if (!grid[r][c]) empty.push([r, c]);
+  if (!empty.length) return;
+  const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+  grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+}
+function render() {
+  board.innerHTML = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const v = grid[r][c];
+    const d = document.createElement('div');
+    d.className = 'cell' + (v ? ' v' + v : '');
+    d.textContent = v || '';
+    board.appendChild(d);
+  }
+  scoreEl.textContent = '分数：' + score;
+}
+let audioCtx;
+function beep(freq, dur) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.type = 'sine';
+    g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+function slide(row) {
+  let arr = row.filter(v => v);
+  for (let i = 0; i < arr.length - 1; i++) {
+    if (arr[i] === arr[i + 1]) { arr[i] *= 2; score += arr[i]; arr.splice(i + 1, 1); beep(400 + Math.log2(arr[i]) * 60, 0.15); }
+  }
+  while (arr.length < 4) arr.push(0);
+  return arr;
+}
+function move(dir) {
+  const before = JSON.stringify(grid);
+  for (let i = 0; i < 4; i++) {
+    let line;
+    if (dir === 'left')  line = slide(grid[i]);
+    if (dir === 'right') line = slide([...grid[i]].reverse()).reverse();
+    if (dir === 'up')    line = slide(grid.map(r => r[i]));
+    if (dir === 'down')  line = slide(grid.map(r => r[i]).reverse()).reverse();
+    for (let j = 0; j < 4; j++) {
+      if (dir === 'left' || dir === 'right') grid[i][j] = line[j];
+      else grid[j][i] = line[j];
+    }
+  }
+  if (JSON.stringify(grid) !== before) { addRandom(); render(); checkEnd(); }
+}
+function checkEnd() {
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (!grid[r][c]) return;
+    if (c < 3 && grid[r][c] === grid[r][c + 1]) return;
+    if (r < 3 && grid[r][c] === grid[r + 1][c]) return;
+  }
+  setTimeout(() => alert('游戏结束！最终分数：' + score), 100);
+}
+let touchX, touchY;
+document.addEventListener('touchstart', e => {
+  touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+}, {passive: true});
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  const dy = e.changedTouches[0].clientY - touchY;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+  else move(dy > 0 ? 'down' : 'up');
+});
+document.addEventListener('keydown', e => {
+  const map = {ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down'};
+  if (map[e.key]) { e.preventDefault(); move(map[e.key]); }
+});
+init();
+</script>
+</body>
+</html>
